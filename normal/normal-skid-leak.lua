@@ -3809,7 +3809,7 @@ function Library:Toggle(State)
         Anim.Content.GroupTransparency = State and 0 or 1
         Anim.Blocker.Visible = false
         self.ToggleAnimating = false
-        if self.BaseScale ~= Base then self:UpdateScale() end
+        if self.WindowBoundsDirty or self.BaseScale ~= Base then self:UpdateScale() end
         if State then
             task.spawn(function()
                 RunService.RenderStepped:Wait()
@@ -3874,32 +3874,32 @@ function Library:CreateWindow(...)
     end
 
     local function KeepOnScreen()
+        if Library.Unloaded or Library.ToggleAnimating or not Outer.Parent then return end
         local Screen = ScreenSize()
-        local P, S = Outer.AbsolutePosition, Outer.AbsoluteSize
-        local DX, DY = 0, 0
-        if S.X <= Screen.X then
-            if P.X < 0 then DX = -P.X elseif P.X + S.X > Screen.X then DX = Screen.X - (P.X + S.X) end
-        end
-        if S.Y <= Screen.Y then
-            if P.Y < 0 then DY = -P.Y elseif P.Y + S.Y > Screen.Y then DY = Screen.Y - (P.Y + S.Y) end
-        end
+        local Size, Position = Outer.Size, Outer.Position
+        local S = Vector2.new(Screen.X * Size.X.Scale + Size.X.Offset, Screen.Y * Size.Y.Scale + Size.Y.Offset) * Scale.Scale
+        local P = Vector2.new(Screen.X * Position.X.Scale + Position.X.Offset, Screen.Y * Position.Y.Scale + Position.Y.Offset) - S * Outer.AnchorPoint
+        local DX = math.clamp(P.X, 0, math.max(Screen.X - S.X, 0)) - P.X
+        local DY = math.clamp(P.Y, 0, math.max(Screen.Y - S.Y, 0)) - P.Y
         if DX ~= 0 or DY ~= 0 then Outer.Position = Outer.Position + UDim2.fromOffset(DX, DY) end
     end
 
     function Library:UpdateScale()
+        local Screen = ScreenSize()
+        local Margin = UserInputService.TouchEnabled and 16 or 40
+        local Top = Config.Island ~= false and 52 or 0
+        local W = math.max(Screen.X * Outer.Size.X.Scale + Outer.Size.X.Offset, 1)
+        local H = math.max(Screen.Y * Outer.Size.Y.Scale + Outer.Size.Y.Offset, 1)
+        local Fit = math.max(0.01, math.min((Screen.X - Margin) / W, (Screen.Y - Margin - Top) / H))
         if Config.Scale then
             self.AutoScale = Config.Scale
         elseif Config.AutoScale == false then
             self.AutoScale = 1
         else
-            local Screen = ScreenSize()
-            local Touch = UserInputService.TouchEnabled
-            local Margin = Touch and 16 or 40
-            local Top = Config.Island ~= false and 52 or 0
-            local W, H = math.max(Outer.Size.X.Offset, 1), math.max(Outer.Size.Y.Offset, 1)
-            self.AutoScale = math.clamp(math.min((Screen.X - Margin) / W, (Screen.Y - Margin - Top) / H), Config.MinScale or 0.4, Config.MaxScale or 1)
+            self.AutoScale = math.clamp(Fit, Config.MinScale or 0.4, Config.MaxScale or 1)
         end
-        self.BaseScale = self.AutoScale * (self.ScalePercent or 1)
+        self.BaseScale = math.min(self.AutoScale * (self.ScalePercent or 1), Fit)
+        self.WindowBoundsDirty = self.ToggleAnimating or false
         if not self.ToggleAnimating then
             Scale.Scale = self.BaseScale
             task.defer(KeepOnScreen)
@@ -4971,6 +4971,7 @@ function Library:CreateWindow(...)
         if Resizing and IsClick(Input) then
             Resizing = false
             PaintGrip(false)
+            Library:UpdateScale()
             Window:SaveLayout()
         end
     end))

@@ -263,6 +263,38 @@ end
 
 function Library:Create(Class, Props) return Create(Class, Props) end
 
+function Library:CreateWorkspace(Tab, Info)
+    if Tab.Workspace then return Tab.Workspace end
+    Info = Info or {}
+    Tab.Custom = true
+    Tab.Left.Visible, Tab.Right.Visible = false, false
+    local Container = self:Create('Frame', {
+        Name = Info.Name or 'Workspace', BackgroundColor3 = self.Theme.Card, BorderSizePixel = 0,
+        Size = UDim2.fromScale(1, 1), ClipsDescendants = true, Parent = Tab.Page,
+    })
+    self:AddToRegistry(Container, { BackgroundColor3 = 'Card' })
+    self:Create('UICorner', { CornerRadius = UDim.new(0, 12), Parent = Container })
+    local Placeholder = self:Create('TextLabel', {
+        BackgroundTransparency = 1, Text = Info.EmptyText or '', TextWrapped = true,
+        Font = self.Font, TextSize = 14, TextColor3 = self.Theme.SubText,
+        AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5),
+        Size = UDim2.new(1, -32, 0, 60), Parent = Container,
+    })
+    self:AddToRegistry(Placeholder, { TextColor3 = 'SubText' })
+    local Workspace = { Container = Container, Placeholder = Placeholder, Tab = Tab }
+    function Workspace:IsVisible()
+        if not Container:IsDescendantOf(game) then return false end
+        local Parent = Container
+        while Parent do
+            if Parent:IsA('GuiObject') and not Parent.Visible or Parent:IsA('ScreenGui') and not Parent.Enabled then return false end
+            Parent = Parent.Parent
+        end
+        return true
+    end
+    Tab.Workspace = Workspace
+    return Workspace
+end
+
 function Library:DecorateDropdownImages(Dropdown, Images)
     Dropdown.ValueImages = Images
     if Dropdown.ImagesDecorated then Dropdown:RefreshImages(); return Dropdown end
